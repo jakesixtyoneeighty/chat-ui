@@ -102,6 +102,7 @@ describe("GET /api/v2/public-config", () => {
 
 		for (const secret of [
 			"OPENAI_API_KEY",
+			"AI_GATEWAY_API_KEY",
 			"HF_TOKEN",
 			"MONGODB_URL",
 			"OPENID_CLIENT_SECRET",

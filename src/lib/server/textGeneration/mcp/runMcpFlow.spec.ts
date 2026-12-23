@@ -344,6 +344,23 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("runMcpFlow", () => {
+	it("uses the Gateway key for tool-enabled chat", async () => {
+		const previous = config.OPENAI_BASE_URL;
+		config.OPENAI_BASE_URL = "https://ai-gateway.vercel.sh/v1";
+		config.AI_GATEWAY_API_KEY = "gateway-test";
+		try {
+			scriptRounds([{ content: "the answer" }]);
+			await runFlow();
+			expect(mocks.clientOptions).toMatchObject({
+				apiKey: "gateway-test",
+				baseURL: config.OPENAI_BASE_URL,
+			});
+		} finally {
+			config.OPENAI_BASE_URL = previous;
+			config.AI_GATEWAY_API_KEY = "";
+		}
+	});
+
 	it("answers directly when the model calls no tools", async () => {
 		scriptRounds([{ content: "the answer" }]);
 

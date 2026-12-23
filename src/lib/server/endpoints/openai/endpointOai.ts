@@ -1,3 +1,4 @@
+import { inferenceKey, userAuthHeaders } from "$lib/server/aiGateway";
 import { z } from "zod";
 import { openAICompletionToTextGenerationStream } from "./openAICompletionToTextGenerationStream";
 import {
@@ -30,8 +31,7 @@ export const endpointOAIParametersSchema = z.object({
 	model: z.any(),
 	type: z.literal("openai"),
 	baseURL: z.string().url().default("https://api.openai.com/v1"),
-	// Canonical auth token is OPENAI_API_KEY; keep HF_TOKEN as legacy alias
-	apiKey: z.string().default(config.OPENAI_API_KEY || config.HF_TOKEN || "sk-"),
+	apiKey: z.string().optional(),
 	completion: z
 		.union([z.literal("completions"), z.literal("chat_completions")])
 		.default("chat_completions"),
@@ -121,7 +121,7 @@ export async function endpointOai(
 	});
 
 	const openai = new OpenAI({
-		apiKey: apiKey || "sk-",
+		apiKey: apiKey || inferenceKey(baseURL) || "sk-",
 		baseURL,
 		defaultHeaders: {
 			...(config.PUBLIC_APP_NAME === "HuggingChat" && { "User-Agent": "huggingchat" }),
@@ -186,9 +186,7 @@ export async function endpointOai(
 					...(providerIsDefault ? { [DEFAULT_PIN_HEADER]: "1" } : {}),
 					"ChatUI-Conversation-ID": conversationId?.toString() ?? "",
 					"X-use-cache": "false",
-					...(config.USE_USER_TOKEN === "true" && locals?.token
-						? { Authorization: `Bearer ${locals.token}` }
-						: {}),
+					...userAuthHeaders(baseURL, locals),
 					// Bill to organization if configured
 					...inferenceBillingHeaders(locals),
 				},
@@ -297,9 +295,7 @@ export async function endpointOai(
 							...(providerIsDefault ? { [DEFAULT_PIN_HEADER]: "1" } : {}),
 							"ChatUI-Conversation-ID": conversationId?.toString() ?? "",
 							"X-use-cache": "false",
-							...(config.USE_USER_TOKEN === "true" && locals?.token
-								? { Authorization: `Bearer ${locals.token}` }
-								: {}),
+							...userAuthHeaders(baseURL, locals),
 							// Bill to organization if configured
 							...inferenceBillingHeaders(locals),
 						},
@@ -316,9 +312,7 @@ export async function endpointOai(
 							...(providerIsDefault ? { [DEFAULT_PIN_HEADER]: "1" } : {}),
 							"ChatUI-Conversation-ID": conversationId?.toString() ?? "",
 							"X-use-cache": "false",
-							...(config.USE_USER_TOKEN === "true" && locals?.token
-								? { Authorization: `Bearer ${locals.token}` }
-								: {}),
+							...userAuthHeaders(baseURL, locals),
 							// Bill to organization if configured
 							...inferenceBillingHeaders(locals),
 						},

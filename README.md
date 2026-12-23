@@ -39,6 +39,16 @@ OPENAI_API_KEY=hf_************************
 | OpenRouter                                    | `https://openrouter.ai/api/v1`     | `OPENAI_API_KEY=sk-or-v1-...`                                           |
 | Poe                                           | `https://api.poe.com/v1`           | `OPENAI_API_KEY=pk_...`                                                 |
 
+For **Vercel AI Gateway**, use these settings in `.env.local` instead of the Hugging Face example above. Keep your [Gateway key](https://vercel.com/ai-gateway/keys) in this gitignored file or your server's environment.
+
+```env
+OPENAI_BASE_URL=https://ai-gateway.vercel.sh/v1
+AI_GATEWAY_API_KEY=
+AI_GATEWAY_DEFAULT_MODEL=openai/gpt-5.4-mini
+```
+
+Fill in `AI_GATEWAY_API_KEY` and restart the server. Chat UI loads the public catalog at startup and skips non-language and batch models. The optional `AI_GATEWAY_DEFAULT_MODEL` moves a matching `provider/model` ID to the top of the list. Set `TASK_MODEL` separately to use another model for titles. Gateway authentication applies to chat and tool calls. Hugging Face features such as transcription keep their own credentials.
+
 Check the root [`.env` template](./.env) for the full list of optional variables you can override.
 
 **Step 2 – Install and launch the dev server:**

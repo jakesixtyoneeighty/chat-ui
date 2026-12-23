@@ -1,3 +1,4 @@
+import { inferenceKey, userAuthHeaders } from "$lib/server/aiGateway";
 import { randomUUID } from "crypto";
 import { config } from "$lib/server/config";
 import { getUserHubToken } from "$lib/server/apiToken";
@@ -687,7 +688,7 @@ export async function* runMcpFlow({
 		};
 
 		const openai = new OpenAI({
-			apiKey: config.OPENAI_API_KEY || config.HF_TOKEN || "sk-",
+			apiKey: inferenceKey(config.OPENAI_BASE_URL) || "sk-",
 			baseURL: config.OPENAI_BASE_URL,
 			fetch: captureProviderFetch,
 			defaultHeaders: {
@@ -802,9 +803,7 @@ export async function* runMcpFlow({
 			requestHeaders: {
 				"ChatUI-Conversation-ID": conv._id.toString(),
 				"X-use-cache": "false",
-				...(config.USE_USER_TOKEN === "true" && locals?.token
-					? { Authorization: `Bearer ${locals.token}` }
-					: {}),
+				...userAuthHeaders(config.OPENAI_BASE_URL, locals),
 			},
 			servers,
 			mapping,
@@ -911,9 +910,7 @@ export async function* runMcpFlow({
 								headers: {
 									"ChatUI-Conversation-ID": conv._id.toString(),
 									"X-use-cache": "false",
-									...(config.USE_USER_TOKEN === "true" && locals?.token
-										? { Authorization: `Bearer ${locals.token}` }
-										: {}),
+									...userAuthHeaders(config.OPENAI_BASE_URL, locals),
 								},
 							}
 						),

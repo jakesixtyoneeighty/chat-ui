@@ -12,6 +12,7 @@ import { upstreamErrorCode } from "$lib/server/endpoints/openai/providerFallback
 import { routedProvider } from "$lib/server/requestProvider";
 import { heuristicSelectRoute, MULTIMODAL_ROUTE, AGENTIC_ROUTE } from "./heuristics";
 import { getRoutes, resolveRouteModels } from "./policy";
+import { isGateway } from "$lib/server/aiGateway";
 import { getApiToken } from "$lib/server/apiToken";
 import {
 	hasActiveToolsSelection,
@@ -152,7 +153,7 @@ export async function makeRouterEndpoint(routerModel: ProcessedModel): Promise<E
 			const ep = await endpoints.openai({
 				type: "openai",
 				baseURL: (config.OPENAI_BASE_URL || "https://router.huggingface.co/v1").replace(/\/$/, ""),
-				apiKey: getApiToken(params.locals),
+				apiKey: isGateway(config.OPENAI_BASE_URL) ? undefined : getApiToken(params.locals),
 				model: modelForCall,
 				// Ensure streaming path is used
 				streamingSupported: true,

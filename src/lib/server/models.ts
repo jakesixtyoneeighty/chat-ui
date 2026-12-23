@@ -1,3 +1,4 @@
+import { gatewayModels, isGateway } from "./aiGateway";
 import { building } from "$app/environment";
 import { config } from "$lib/server/config";
 import type { ChatTemplateInput } from "$lib/types/Template";
@@ -247,6 +248,41 @@ const resolveTaskModel = (modelList: ProcessedModel[]) => {
 	return modelList[0];
 };
 
+function openAIModel(m: z.infer<typeof listSchema>["data"][number]) {
+	let logoUrl: string | undefined = undefined;
+	if (isHFRouter && m.id.includes("/")) {
+		const org = m.id.split("/")[0];
+		logoUrl = `https://huggingface.co/api/avatars/${encodeURIComponent(org)}`;
+	}
+
+	const inputModalities = (m.architecture?.input_modalities ?? []).map((modality) =>
+		modality.toLowerCase()
+	);
+	const supportsImageInput =
+		inputModalities.includes("image") || inputModalities.includes("vision");
+
+	// If any provider supports tools, consider the model as supporting tools
+	const supportsTools = Boolean((m.providers ?? []).some((p) => p?.supports_tools === true));
+	// Smallest window any provider offers, not the largest: with
+	// `provider: "auto"` the router picks, so a request sized for the
+	// roomiest provider would overflow whichever one actually serves it.
+	const reportedContexts = (m.providers ?? [])
+		.map((p) => p?.context_length)
+		.filter((n): n is number => typeof n === "number" && n > 0);
+	const contextLength = reportedContexts.length ? Math.min(...reportedContexts) : undefined;
+	return {
+		id: m.id,
+		name: m.id,
+		displayName: m.id,
+		description: m.description,
+		logoUrl,
+		providers: m.providers,
+		contextLength,
+		multimodal: supportsImageInput,
+		supportsTools,
+	};
+}
+
 const buildModels = async (): Promise<ProcessedModel[]> => {
 	if (!openaiBaseUrl) {
 		logger.error(
@@ -259,8 +295,9 @@ const buildModels = async (): Promise<ProcessedModel[]> => {
 		const baseURL = openaiBaseUrl;
 		logger.info({ baseURL }, "[models] Using OpenAI-compatible base URL");
 
-		// Canonical auth token is OPENAI_API_KEY; keep HF_TOKEN as legacy alias
-		const authToken = config.OPENAI_API_KEY || config.HF_TOKEN;
+		// Gateway publishes its catalog without authentication.
+		const gateway = isGateway(baseURL);
+		const authToken = gateway ? undefined : config.OPENAI_API_KEY || config.HF_TOKEN;
 
 		// Use auth token from the start if available to avoid rate limiting issues
 		// Some APIs rate-limit unauthenticated requests more aggressively
@@ -282,54 +319,27 @@ const buildModels = async (): Promise<ProcessedModel[]> => {
 		const json = await response.json();
 		logger.info({ keys: Object.keys(json || {}) }, "[models] Response keys");
 
-		const parsed = listSchema.parse(json);
-		logger.info({ count: parsed.data.length }, "[models] Parsed models count");
+		const catalog = gateway
+			? gatewayModels(json, config.AI_GATEWAY_DEFAULT_MODEL)
+			: listSchema.parse(json).data.map(openAIModel);
+		logger.info({ count: catalog.length }, "[models] Parsed models count");
 
-		let modelsRaw = parsed.data.map((m) => {
-			let logoUrl: string | undefined = undefined;
-			if (isHFRouter && m.id.includes("/")) {
-				const org = m.id.split("/")[0];
-				logoUrl = `https://huggingface.co/api/avatars/${encodeURIComponent(org)}`;
-			}
-
-			const inputModalities = (m.architecture?.input_modalities ?? []).map((modality) =>
-				modality.toLowerCase()
-			);
-			const supportsImageInput =
-				inputModalities.includes("image") || inputModalities.includes("vision");
-
-			// If any provider supports tools, consider the model as supporting tools
-			const supportsTools = Boolean((m.providers ?? []).some((p) => p?.supports_tools === true));
-			// Smallest window any provider offers, not the largest: with
-			// `provider: "auto"` the router picks, so a request sized for the
-			// roomiest provider would overflow whichever one actually serves it.
-			const reportedContexts = (m.providers ?? [])
-				.map((p) => p?.context_length)
-				.filter((n): n is number => typeof n === "number" && n > 0);
-			const contextLength = reportedContexts.length ? Math.min(...reportedContexts) : undefined;
-			return {
-				id: m.id,
-				name: m.id,
-				displayName: m.id,
-				description: m.description,
-				logoUrl,
-				providers: m.providers,
-				contextLength,
-				// Derived, not opted into: see reasoningPolicy.ts. A MODELS override
-				// with an explicit value replaces this in the merge below.
-				preservesReasoning: preservesReasoningByDefault(m.id),
-				multimodal: supportsImageInput,
-				multimodalAcceptedMimetypes: supportsImageInput ? ["image/*"] : undefined,
-				supportsTools,
-				endpoints: [
-					{
-						type: "openai" as const,
-						baseURL,
-						// apiKey will be taken from OPENAI_API_KEY or HF_TOKEN automatically
-					},
-				],
-			} as ModelConfig;
-		}) as ModelConfig[];
+		let modelsRaw: ModelConfig[] = catalog.map(
+			(m) =>
+				({
+					...m,
+					// Derived, not opted into: see reasoningPolicy.ts. A MODELS override
+					// with an explicit value replaces this in the merge below.
+					preservesReasoning: preservesReasoningByDefault(m.id),
+					multimodalAcceptedMimetypes: m.multimodal ? ["image/*"] : undefined,
+					endpoints: [
+						{
+							type: "openai" as const,
+							baseURL,
+						},
+					],
+				}) as ModelConfig
+		);
 
 		const overrides = getModelOverrides();
 
