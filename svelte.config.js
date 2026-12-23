@@ -1,5 +1,6 @@
 import adapterNode from "@sveltejs/adapter-node";
 import adapterStatic from "@sveltejs/adapter-static";
+import adapterVercel from "@sveltejs/adapter-vercel";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import dotenv from "dotenv";
 import { execSync } from "child_process";
@@ -7,7 +8,14 @@ import { execSync } from "child_process";
 dotenv.config({ path: "./.env.local", override: true });
 dotenv.config({ path: "./.env" });
 
-const useStatic = process.env.ADAPTER === "static";
+function getAdapter() {
+	if (process.env.ADAPTER === "static")
+		return adapterStatic({ fallback: "index.html", strict: false });
+	if (process.env.ADAPTER === "vercel" || process.env.VERCEL === "1") {
+		return adapterVercel({ runtime: "nodejs24.x", maxDuration: 300 });
+	}
+	return adapterNode();
+}
 
 function getCurrentCommitSHA() {
 	try {
@@ -29,7 +37,7 @@ const config = {
 	preprocess: vitePreprocess(),
 
 	kit: {
-		adapter: useStatic ? adapterStatic({ fallback: "index.html", strict: false }) : adapterNode(),
+		adapter: getAdapter(),
 
 		paths: {
 			base: process.env.APP_BASE || "",

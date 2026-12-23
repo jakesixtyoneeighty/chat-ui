@@ -70,11 +70,16 @@ export class Database {
 	private static instance: Database;
 
 	private async init() {
-		const DB_FOLDER =
-			config.MONGO_STORAGE_PATH ||
-			join(findRepoRoot(dirname(fileURLToPath(import.meta.url))), "db");
-
 		if (!config.MONGODB_URL) {
+			if (process.env.VERCEL === "1") {
+				throw new Error(
+					"Set MONGODB_URL in Vercel project settings. Embedded MongoDB requires local storage."
+				);
+			}
+			const DB_FOLDER =
+				config.MONGO_STORAGE_PATH ||
+				join(findRepoRoot(dirname(fileURLToPath(import.meta.url))), "db");
+
 			logger.warn("No MongoDB URL found, using in-memory server");
 
 			logger.info(`Using database path: ${DB_FOLDER}`);
